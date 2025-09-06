@@ -1,0 +1,20 @@
+# Environment / secret files
+.env
+*.env
+
+# Python cache / virtualenv
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+env/
+venv/
+*.sqlite3
+
+# IDE files
+.vscode/
+*.idea/
+
+# System files
+.DS_Store
+Thumbs.db
