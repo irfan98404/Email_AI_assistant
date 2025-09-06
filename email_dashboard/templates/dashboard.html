@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>AI Support Email Dashboard</title>
+
+    <!-- DataTables CSS & JS -->
+    <link
+      rel="stylesheet"
+      href="https://cdn.datatables.net/1.13.5/css/jquery.dataTables.min.css"
+    />
+    <script src="https://code.jquery.com/jquery-3.7.1.js"></script>
+    <script src="https://cdn.datatables.net/1.13.5/js/jquery.dataTables.min.js"></script>
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        margin: 20px;
+      }
+      h2 {
+        margin-bottom: 20px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 20px;
+      }
+      th,
+      td {
+        padding: 10px;
+        border: 1px solid #ddd;
+        text-align: left;
+      }
+      tr.urgent {
+        background-color: #ff0015 !important;
+        color: white; /* optional for contrast */
+      }
+      .stats {
+        margin-bottom: 20px;
+      }
+      .chart-container {
+        width: 45%;
+        display: inline-block;
+        vertical-align: top;
+        margin-bottom: 30px;
+      }
+      .filters {
+        margin-bottom: 20px;
+      }
+      .filters label {
+        margin-right: 10px;
+      }
+      .filters select {
+        margin-right: 20px;
+      }
+      .response-cell {
+        min-width: 200px;
+        display: inline-block;
+      }
+      .btn {
+        margin-left: 5px;
+        padding: 5px 10px;
+        cursor: pointer;
+      }
+      .send-btn {
+        background-color: #007bff;
+        color: white;
+        border: none;
+      }
+      .save-btn {
+        background-color: #28a745;
+        color: white;
+        border: none;
+      }
+    </style>
+  </head>
+  <body>
+    <h2>AI Support Email Dashboard</h2>
+
+    <!-- Summary Stats -->
+    <div class="stats">
+      <p>Total Emails: <span id="total-emails">{{ emails|length }}</span></p>
+      <p>
+        Urgent Emails:
+        <span id="urgent-emails"
+          >{{ emails|selectattr(5, 'equalto', 'Urgent')|list|length }}</span
+        >
+      </p>
+      <p>
+        Positive:
+        <span id="positive-emails"
+          >{{ emails|selectattr(4, 'equalto', 'Positive')|list|length }}</span
+        >
+      </p>
+      <p>
+        Neutral:
+        <span id="neutral-emails"
+          >{{ emails|selectattr(4, 'equalto', 'Neutral')|list|length }}</span
+        >
+      </p>
+      <p>
+        Negative:
+        <span id="negative-emails"
+          >{{ emails|selectattr(4, 'equalto', 'Negative')|list|length }}</span
+        >
+      </p>
+    </div>
+
+    <!-- Filters -->
+    <div class="filters">
+      <label for="priorityFilter">Priority:</label>
+      <select id="priorityFilter">
+        <option value="">All</option>
+        <option value="Urgent">Urgent</option>
+        <option value="Not Urgent">Not Urgent</option>
+      </select>
+
+      <label for="sentimentFilter">Sentiment:</label>
+      <select id="sentimentFilter">
+        <option value="">All</option>
+        <option value="Positive">Positive</option>
+        <option value="Neutral">Neutral</option>
+        <option value="Negative">Negative</option>
+      </select>
+    </div>
+
+    <!-- Charts -->
+    <div class="chart-container">
+      <canvas id="priorityChart"></canvas>
+    </div>
+    <div class="chart-container">
+      <canvas id="sentimentChart"></canvas>
+    </div>
+
+    <!-- Emails Table -->
+    <table id="emails">
+      <thead>
+        <tr>
+          <th>Sender</th>
+          <th>Subject</th>
+          <th>Date</th>
+          <th>Sentiment</th>
+          <th>Priority</th>
+          <th>Response</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for email in emails %}
+        <tr class="{% if email[5] == 'Urgent' %}urgent{% endif %}">
+          <td>{{ email[1] }}</td>
+          <td>{{ email[2] }}</td>
+          <td>{{ email[3] }}</td>
+          <td>{{ email[4] }}</td>
+          <td>{{ email[5] }}</td>
+          <td>
+            <div contenteditable="true" class="response-cell">
+              {{ email[6] }}
+            </div>
+            <button class="btn save-btn" data-email-id="{{ email[0] }}">
+              Save
+            </button>
+            <button class="btn send-btn" data-email-id="{{ email[0] }}">
+              Send
+            </button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <button id="fetchEmailsBtn">Fetch New Emails</button>
+
+    <script>
+      $(document).ready(function () {
+          var table = $('#emails').DataTable({ "order": [[4, "desc"], [2, "desc"]] });
+
+          // Filters
+          $('#priorityFilter').on('change', function () { table.column(4).search(this.value).draw(); });
+          $('#sentimentFilter').on('change', function () { table.column(3).search(this.value).draw(); });
+
+          // Save button
+          $(document).on('click', '.save-btn', function () {
+              var row = $(this).closest('tr');
+              var emailId = $(this).data('email-id');
+              var newResponse = row.find('.response-cell').text();
+              $.ajax({
+                  url: '/update_response',
+                  method: 'POST',
+                  contentType: 'application/json',
+                  data: JSON.stringify({ id: emailId, response: newResponse }),
+                  success: function () { alert('Response saved!'); },
+                  error: function () { alert('Error saving response'); }
+              });
+          });
+
+          // Send button
+          $(document).on('click', '.send-btn', function () {
+              var row = $(this).closest('tr');
+              var emailId = $(this).data('email-id');
+              var recipient = row.find('td').eq(0).text();
+              var subject = row.find('td').eq(1).text();
+              var body = row.find('.response-cell').text();
+
+              $.ajax({
+                  url: '/send_email',
+                  method: 'POST',
+                  contentType: 'application/json',
+                  data: JSON.stringify({ id: emailId, recipient: recipient, subject: subject, body: body }),
+                  success: function () {
+                      row.remove();
+                      updateStatsAndCharts();
+                  },
+                  error: function () { alert('Error sending email'); }
+              });
+          });
+
+          // Fetch new emails
+          $('#fetchEmailsBtn').click(function () {
+              $.post('/fetch_new', {}, function (data) {
+                  alert(data.message);
+                  if(data.status === 'success') location.reload();
+              });
+          });
+      });
+
+      // Charts
+      const emails = {{ emails|tojson }};
+      const priorityCounts = { 'Urgent': 0, 'Not Urgent': 0 };
+      const sentimentCounts = { 'Positive': 0, 'Neutral': 0, 'Negative': 0 };
+
+      emails.forEach(e => {
+          if(priorityCounts[e[5]] !== undefined) priorityCounts[e[5]]++;
+          if(sentimentCounts[e[4]] !== undefined) sentimentCounts[e[4]]++;
+      });
+
+      const ctx1 = document.getElementById('priorityChart').getContext('2d');
+      const priorityChart = new Chart(ctx1, {
+          type: 'pie',
+          data: {
+              labels: Object.keys(priorityCounts),
+              datasets: [{
+                  data: Object.values(priorityCounts),
+                  backgroundColor: ['#f8d7da','#d1ecf1']
+              }]
+          },
+          options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+      });
+
+      const ctx2 = document.getElementById('sentimentChart').getContext('2d');
+      const sentimentChart = new Chart(ctx2, {
+          type: 'bar',
+          data: {
+              labels: Object.keys(sentimentCounts),
+              datasets: [{
+                  label: 'Sentiment',
+                  data: Object.values(sentimentCounts),
+                  backgroundColor: ['#28a745','#ffc107','#dc3545']
+              }]
+          },
+          options: { responsive: true, plugins: { legend: { display: false } } }
+      });
+
+      // Update stats and charts dynamically
+      function updateStatsAndCharts() {
+          let rows = $('#emails tbody tr');
+          let total = rows.length;
+          let pCounts = { 'Urgent': 0, 'Not Urgent': 0 };
+          let sCounts = { 'Positive': 0, 'Neutral': 0, 'Negative': 0 };
+
+          rows.each(function () {
+              let tds = $(this).find('td');
+              let sentiment = tds.eq(3).text().trim();
+              let priority = tds.eq(4).text().trim();
+              if(pCounts[priority]!==undefined) pCounts[priority]++;
+              if(sCounts[sentiment]!==undefined) sCounts[sentiment]++;
+          });
+
+          $('#total-emails').text(total);
+          $('#urgent-emails').text(pCounts['Urgent']);
+          $('#positive-emails').text(sCounts['Positive']);
+          $('#neutral-emails').text(sCounts['Neutral']);
+          $('#negative-emails').text(sCounts['Negative']);
+
+          priorityChart.data.datasets[0].data = Object.values(pCounts);
+          priorityChart.update();
+
+          sentimentChart.data.datasets[0].data = Object.values(sCounts);
+          sentimentChart.update();
+      }
+    </script>
+  </body>
+</html>

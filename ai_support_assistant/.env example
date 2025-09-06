@@ -1,0 +1,7 @@
+EMAIL_USER=your_own@gmail.com
+EMAIL_PASS=app_password
+EMAIL_SERVER=imap.gmail.com
+EMAIL_PORT=993
+OPENAI_API_KEY=ypur_own_openai_key
+
+#create a .env with the following data also provide the same in data in the required area in the app.py/email_dashboard
